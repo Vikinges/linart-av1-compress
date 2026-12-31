@@ -32,7 +32,19 @@
   "Save": "Сохранить",
   "Saved": "Сохранено",
   "The app needs a worker on a machine with a graphics card.": "Приложению нужен обработчик на машине с видеокартой.",
-  "How to set it up": "Как настроить"
+  "How to set it up": "Как настроить",
+  "Add sound for web browsers": "Добавлять звук для браузера",
+  "Browsers cannot play AC3, E-AC3 and DTS: the video runs without sound. This adds a second track in AAC stereo, about 70 MB per hour. The original sound stays and remains the first choice on a TV. This also applies to files that are already compressed.": "Браузеры не воспроизводят AC3, E-AC3 и DTS: видео идёт без звука. Эта настройка добавляет вторую дорожку AAC стерео, около 70 МБ на час фильма. Исходный звук остаётся и на телевизоре включается первым. Действует и для уже сжатых файлов.",
+  "Browser sound added": "Звук для браузера добавлен",
+  "No sound in web browsers": "В браузере без звука",
+  "No sound track": "Нет звуковой дорожки",
+  "Sound track is silent": "Дорожка пустая, звука нет",
+  "Sound is damaged": "Звук повреждён",
+  "Browser sound could not be added": "Не удалось добавить звук для браузера",
+  "Not checked yet": "Ещё не проверено",
+  "Sound check": "Проверка звука",
+  "Show files": "Показать файлы",
+  "Sound plays in web browsers": "Есть звук в браузере"
  },
  "pluralForm": "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);"
 }

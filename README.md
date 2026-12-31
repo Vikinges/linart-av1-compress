@@ -18,6 +18,7 @@
 - **Watched folders**: new videos are compressed by themselves
 - **Sample test first**: six short samples predict the saving. Videos that would hardly get smaller are skipped after seconds, not hours
 - **Checks every result**: length, audio and subtitle tracks, sound sync, clean decoding, and the picture at three places
+- **Sound check**: finds files without sound, with a silent or damaged track, or with sound that web browsers cannot play (AC3, E-AC3, DTS). If you like, a second track in AAC stereo is added; the original sound stays
 - **Originals are safe**: they stay where they are until you switch on *Replace the original*. Even then they go to the trash bin
 - **Runs without attention**: starts with the server, continues after a crash, gives up on a broken file after three attempts
 

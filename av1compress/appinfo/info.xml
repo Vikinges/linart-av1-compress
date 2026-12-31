@@ -34,7 +34,7 @@
 **Die App braucht einen eigenen Dienst** auf einem Linux-Rechner mit systemd und Zugriff auf den Datenordner. Einrichtung: siehe [README](https://github.com/Vikinges/linart-av1-compress#installation).
 
 **Beta:** getestet mit einer Intel-Arc-Grafikkarte. NVIDIA und AMD werden unterstützt, sind aber noch nicht getestet. Verschlüsselter und externer Speicher werden nicht unterstützt. AV1 läuft nicht auf jedem älteren Fernseher oder Telefon, bitte erst mit einem Video testen.]]></description>
-	<version>0.13.0-beta.1</version>
+	<version>0.14.0-beta.1</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author mail="vladimir@linart.club" homepage="https://linart.club">LinArt Labs, Vladimir Linartas</author>
 	<namespace>Av1Compress</namespace>
@@ -50,11 +50,6 @@
 	<dependencies>
 		<nextcloud min-version="33" max-version="35"/>
 	</dependencies>
-	<repair-steps>
-		<uninstall>
-			<step>OCA\Av1Compress\Migration\Uninstall</step>
-		</uninstall>
-	</repair-steps>
 	<commands>
 		<command>OCA\Av1Compress\Command\Worker</command>
 		<command>OCA\Av1Compress\Command\Enqueue</command>

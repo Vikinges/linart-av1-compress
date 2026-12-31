@@ -36,10 +36,31 @@ function table(title, list, buttons) {
 	}
 	return [h, tb]
 }
+const soundNames = () => ({ ok: t(A, 'Sound plays in web browsers'), added: t(A, 'Browser sound added'), browser: t(A, 'No sound in web browsers'), none: t(A, 'No sound track'), silent: t(A, 'Sound track is silent'), broken: t(A, 'Sound is damaged'), addfail: t(A, 'Browser sound could not be added'), unchecked: t(A, 'Not checked yet') })
+let open = false
+function sound(s) {
+	const S = s.sound, N = soundNames()
+	const parts = Object.entries(N).filter(([k]) => S[k]).map(([k, n]) => n + ': ' + S[k])
+	if (!parts.length) return []
+	const h = document.createElement('h3'); h.textContent = t(A, 'Sound check')
+	const p = document.createElement('p'); p.textContent = parts.join(' · ')
+	if (!s.soundList.length) return [h, p]
+	const d = document.createElement('details'); d.open = open; d.ontoggle = () => { open = d.open }
+	const c = document.createElement('summary'); c.textContent = t(A, 'Show files')
+	const tb = document.createElement('table')
+	for (const j of s.soundList) {
+		const tr = tb.insertRow()
+		tr.insertCell().textContent = j.out ?? j.path
+		const a = tr.insertCell(); a.className = 'num'; a.textContent = (j.codecs ?? '').toUpperCase()
+		const b = tr.insertCell(); b.textContent = N[j.sound] ?? j.sound
+	}
+	d.append(c, tb)
+	return [h, p, d]
+}
 let filled = false
 function show(s) {
 	if (!filled) {
-		$('replace').checked = s.settings.replace; $('paused').checked = s.settings.paused
+		$('replace').checked = s.settings.replace; $('paused').checked = s.settings.paused; $('sound').checked = s.settings.browserSound
 		$('quality').value = s.settings.quality; $('min').value = s.settings.minSaving; $('watch').value = s.settings.watch
 		filled = true
 	}
@@ -50,6 +71,7 @@ function show(s) {
 	const T = s.totals, sum = (k) => (T.done?.[k] ?? 0) + (T.replaced?.[k] ?? 0)
 	$('totals').textContent = Object.entries(names()).filter(([k]) => T[k]).map(([k, n]) => n + ': ' + T[k].count).join(' · ')
 		+ (sum('count') ? ' — ' + gb(sum('before')) + ' → ' + gb(sum('after')) : '')
+	$('soundbox').replaceChildren(...sound(s))
 	$('lists').replaceChildren(
 		...table(t(A, 'Encoding'), s.running, [['cancel', t(A, 'Cancel')]]),
 		...table(t(A, 'Failed'), s.problems, [['retry', t(A, 'Try again')]]),
@@ -61,7 +83,7 @@ function start() {
 	$('form').onsubmit = async (e) => {
 		e.preventDefault()
 		filled = false
-		show(await api('settings', { replace: $('replace').checked, paused: $('paused').checked, quality: +$('quality').value, minSaving: +$('min').value, watch: $('watch').value }))
+		show(await api('settings', { replace: $('replace').checked, paused: $('paused').checked, browserSound: $('sound').checked, quality: +$('quality').value, minSaving: +$('min').value, watch: $('watch').value }))
 		$('saved').hidden = false; setTimeout(() => { $('saved').hidden = true }, 3000)
 	}
 	const load = () => api('state').then(show).catch((e) => { $('worker').className = 'av1c-badge bad'; $('worker').textContent = e.message })

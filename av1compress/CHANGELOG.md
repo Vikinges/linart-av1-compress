@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Sound check of every compressed file: no sound track, silent, damaged, or in a format that web browsers cannot play
+- Optional second sound track in AAC stereo for web browsers, also for files that are already compressed
+
+### Fixed
+
+- Disabling the app no longer deletes its queue. Nextcloud runs uninstall steps on disabling too, so the app stopped working when it was enabled again
+
+## 0.13.0-beta.1 - 2026-12-31
+
 First public beta.
 
 ### Added

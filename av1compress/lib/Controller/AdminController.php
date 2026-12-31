@@ -23,8 +23,8 @@ class AdminController extends Controller {
 	public function state(): JSONResponse {
 		return new JSONResponse($this->jobs->state());
 	}
-	public function save(bool $replace = false, bool $paused = false, int $quality = 24, int $minSaving = 10, string $watch = ''): JSONResponse {
-		$this->jobs->saveSettings($replace, $paused, $quality, $minSaving, $watch);
+	public function save(bool $replace = false, bool $paused = false, int $quality = 24, int $minSaving = 10, string $watch = '', bool $browserSound = false): JSONResponse {
+		$this->jobs->saveSettings($replace, $paused, $quality, $minSaving, $watch, $browserSound);
 		return new JSONResponse($this->jobs->state());
 	}
 	public function job(int $id, string $action): JSONResponse {

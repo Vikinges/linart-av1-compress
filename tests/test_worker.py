@@ -36,6 +36,10 @@ class WorkerTest(unittest.TestCase):
         ff(*src, '-crf', '48', '-c:a', 'aac', '-c:s', 'srt', BASE + '/data/small.mkv')
         ff(*src, '-crf', '8', '-c:a', 'aac', '-c:s', 'mov_text', BASE + '/data/phone.mp4')
 
+        ff('-i', BASE + '/data/big.mkv', '-c', 'copy', '-c:a', 'ac3', BASE + '/data/ac3.mkv')
+        ff('-i', BASE + '/data/big.mkv', '-c', 'copy', '-c:a', 'ac3', '-af', 'volume=0', BASE + '/data/silent.mkv')
+        ff('-i', BASE + '/data/big.mkv', '-c', 'copy', '-an', BASE + '/data/mute.mkv')
+
     @classmethod
     def tearDownClass(cls): shutil.rmtree(BASE)
 
@@ -72,6 +76,24 @@ class WorkerTest(unittest.TestCase):
         data = open(BASE + '/data/big.mkv', 'rb').read()
         open(BASE + '/cut.mkv', 'wb').write(data[:len(data) // 2])
         self.assertLess(w.real_end(BASE + '/cut.mkv', 40), 30)
+
+
+    def test_sound_check(self):
+        for name, want in (('big', ('ok', 'aac')), ('ac3', ('browser', 'ac3')), ('silent', ('silent', 'ac3')), ('mute', ('none', ''))):
+            self.assertEqual(want, w.diagnose(f'{BASE}/data/{name}.mkv'), name)
+
+    def test_sound_result_is_reported(self):
+        self.assertEqual('browser', self.job('ac3.mkv')[-1][1]['sound'])
+
+    def test_adds_a_track_for_browsers_and_keeps_the_original_first(self):
+        calls.clear()
+        shutil.copy(BASE + '/data/ac3.mkv', BASE + '/data/done.mkv')
+        w.add_browser_sound({'id': 7, 'file': '/nc/done.mkv'})
+        self.assertEqual('repaired', calls[-1][0])
+        s = w.probe(BASE + '/data/.av1work/7.sound.mkv')['streams']
+        self.assertEqual(['h264', 'ac3', 'aac', 'subrip'], [x['codec_name'] for x in s])
+        self.assertEqual((2, 0), (s[2]['channels'], s[2]['disposition']['default']))
+        self.assertEqual(('ok', 'ac3 aac'), w.diagnose(BASE + '/data/.av1work/7.sound.mkv'))
 
 
 if __name__ == '__main__': unittest.main()

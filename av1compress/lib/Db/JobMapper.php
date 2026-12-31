@@ -48,6 +48,32 @@ class JobMapper extends QBMapper {
 		return $this->findEntities($q);
 	}
 
+	/** Finished jobs by the result of the sound check; null = not checked yet @return Job[] */
+	public function bySound(?array $sound, int $limit): array {
+		$q = $this->db->getQueryBuilder();
+		$q->select('*')->from($this->getTableName())
+			->where($q->expr()->in('status', $q->createNamedParameter(['done', 'replaced'], IQueryBuilder::PARAM_STR_ARRAY)))
+			->andWhere($sound === null ? $q->expr()->isNull('sound')
+				: $q->expr()->in('sound', $q->createNamedParameter($sound, IQueryBuilder::PARAM_STR_ARRAY)))
+			->orderBy('id', 'ASC')->setMaxResults($limit);
+		return $this->findEntities($q);
+	}
+
+	/** @return array<string, int> */
+	public function soundTotals(): array {
+		$q = $this->db->getQueryBuilder();
+		$q->select('sound')->selectAlias($q->func()->count('*'), 'n')->from($this->getTableName())
+			->where($q->expr()->in('status', $q->createNamedParameter(['done', 'replaced'], IQueryBuilder::PARAM_STR_ARRAY)))
+			->groupBy('sound');
+		$r = $q->executeQuery();
+		$out = [];
+		foreach ($r->fetchAll() as $row) {
+			$out[$row['sound'] ?? 'unchecked'] = (int)$row['n'];
+		}
+		$r->closeCursor();
+		return $out;
+	}
+
 	public function totals(): array {
 		$q = $this->db->getQueryBuilder();
 		$q->select('status')->selectAlias($q->func()->count('*'), 'n')->selectAlias($q->func()->sum('size_before'), 'b')

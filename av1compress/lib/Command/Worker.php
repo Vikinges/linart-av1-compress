@@ -22,15 +22,18 @@ class Worker extends Command {
 
 	protected function configure(): void {
 		$this->setName('av1compress:worker')->setDescription('Interface for the encoding worker')
-			->addArgument('action', InputArgument::REQUIRED, 'hello|scan|claim|progress|complete|skip|fail|replace|status')
+			->addArgument('action', InputArgument::REQUIRED, 'hello|scan|claim|progress|complete|skip|fail|replace|status|check|sound|repair|repaired')
 			->addOption('id', null, InputOption::VALUE_REQUIRED)->addOption('percent', null, InputOption::VALUE_REQUIRED)
 			->addOption('tmp', null, InputOption::VALUE_REQUIRED)->addOption('message', null, InputOption::VALUE_REQUIRED)
+			->addOption('sound', null, InputOption::VALUE_REQUIRED)->addOption('codecs', null, InputOption::VALUE_REQUIRED)
 			->addOption('ok', null, InputOption::VALUE_NONE)->addOption('final', null, InputOption::VALUE_NONE);
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
 		$id = (int)$input->getOption('id');
 		$msg = (string)$input->getOption('message');
+		$sound = $input->getOption('sound');
+		$codecs = (string)$input->getOption('codecs');
 		$r = ['ok' => true];
 		try {
 			switch ($input->getArgument('action')) {
@@ -41,11 +44,19 @@ class Worker extends Command {
 				case 'scan': $r['added'] = $this->jobs->scanWatched(); break;
 				case 'claim': $r['job'] = $this->jobs->claim(); break;
 				case 'progress': $r['continue'] = $this->jobs->progress($id, (int)$input->getOption('percent')); break;
-				case 'complete': $this->jobs->complete($id, (string)$input->getOption('tmp')); break;
+				case 'complete': $this->jobs->complete($id, (string)$input->getOption('tmp'), $sound, $codecs); break;
 				case 'skip': $this->jobs->skip($id, $msg); break;
 				case 'fail': $this->jobs->fail($id, $msg, (bool)$input->getOption('final')); break;
 				case 'replace': $r['replaced'] = $this->jobs->applyReplace(); break;
-				case 'status': $r['totals'] = $this->jobs->state()['totals']; break;
+				case 'check': $r['job'] = $this->jobs->nextForSound(false); break;
+				case 'repair': $r['job'] = $this->jobs->nextForSound(true); break;
+				case 'sound': $this->jobs->saveSound($id, (string)$sound, $codecs); break;
+				case 'repaired': $this->jobs->repaired($id, (string)$input->getOption('tmp'), $codecs); break;
+				case 'status':
+					$s = $this->jobs->state();
+					$r['totals'] = $s['totals'];
+					$r['sound'] = $s['sound'];
+					break;
 				default: throw new \InvalidArgumentException('Unknown action');
 			}
 		} catch (\Throwable $e) {

@@ -22,6 +22,11 @@ use OCP\IUserSession;
 
 class JobService {
 	public const MAX_ATTEMPTS = 3;
+	/**
+	 * Results of the sound check: ok; browser = no track that web browsers can play; added = browser track added;
+	 * none = no sound track; silent; broken = sound cannot be decoded; addfail = adding a track failed; gone = file moved or deleted
+	 */
+	public const SOUND = ['ok', 'browser', 'added', 'none', 'silent', 'broken', 'addfail', 'gone'];
 
 	public function __construct(
 		private JobMapper $jobs,
@@ -40,11 +45,19 @@ class JobService {
 			'quality' => $c->getValueInt($a, 'quality', 24),
 			'minSaving' => $c->getValueInt($a, 'min_saving', 10),
 			'watch' => $c->getValueString($a, 'watch', ''),
+			'browserSound' => $c->getValueBool($a, 'browser_sound', false),
 		];
 	}
 
-	public function saveSettings(bool $replace, bool $paused, int $quality, int $minSaving, string $watch): void {
+	public function saveSettings(bool $replace, bool $paused, int $quality, int $minSaving, string $watch, bool $browserSound = false): void {
 		$a = Application::APP_ID;
+		if ($browserSound && !$this->settings()['browserSound']) {
+			foreach ($this->jobs->bySound(['addfail'], 10000) as $job) { // switching it on again is the retry
+				$job->setSound('browser');
+				$this->jobs->update($job);
+			}
+		}
+		$this->config->setValueBool($a, 'browser_sound', $browserSound);
 		$this->config->setValueBool($a, 'replace', $replace);
 		$this->config->setValueBool($a, 'paused', $paused);
 		$this->config->setValueInt($a, 'quality', max(18, min(40, $quality)));
@@ -290,7 +303,7 @@ class JobService {
 	}
 
 	/** Takes over the checked result: $tmp is a file on the same disk */
-	public function complete(int $id, string $tmp): void {
+	public function complete(int $id, string $tmp, ?string $sound = null, string $codecs = ''): void {
 		$job = $this->jobs->get($id);
 		if ($job->getStatus() !== 'running') {
 			throw new \RuntimeException('Job is not running');
@@ -317,7 +330,69 @@ class JobService {
 		$storage->getUpdater()->update(ltrim($dir->getInternalPath() . '/' . basename($out), '/'));
 		$job->setSizeAfter($size);
 		$job->setProgress(100);
+		$job->setSound(in_array($sound, self::SOUND, true) ? $sound : null);
+		$job->setCodecs(mb_substr($codecs, 0, 64));
 		$this->finish($job, 'done');
+	}
+
+	/** The compressed file of a finished job, only while it is still exactly what the worker made */
+	private function result(Job $job): ?File {
+		$home = $this->home($job->getUserId());
+		$out = (string)$job->getOutPath();
+		$f = $out !== '' && $home->nodeExists($out) ? $home->get($out) : null;
+		return $f instanceof File && (int)$f->getSize() === $job->getSizeAfter() ? $f : null;
+	}
+
+	/** Next finished file whose sound has to be checked, or (repair) needs a track for web browsers */
+	public function nextForSound(bool $repair): ?array {
+		$s = $this->settings();
+		$this->seen();
+		if ($s['paused'] || ($repair && !$s['browserSound'])) {
+			return null;
+		}
+		foreach ($this->jobs->bySound($repair ? ['browser'] : null, 100) as $job) {
+			try {
+				$f = $this->result($job);
+				$local = $f?->getStorage()->isLocal() ? $f->getStorage()->getLocalFile($f->getInternalPath()) : null;
+			} catch (\Throwable) {
+				$local = null;
+			}
+			if (is_string($local)) {
+				return ['id' => $job->getId(), 'file' => $local];
+			}
+			$this->saveSound($job->getId(), 'gone', (string)$job->getCodecs());
+		}
+		return null;
+	}
+
+	public function saveSound(int $id, string $sound, string $codecs): void {
+		if (!in_array($sound, self::SOUND, true)) {
+			throw new \InvalidArgumentException('Unknown sound result');
+		}
+		$job = $this->jobs->get($id);
+		$job->setSound($sound);
+		$job->setCodecs(mb_substr($codecs, 0, 64));
+		$this->jobs->update($job);
+	}
+
+	/** Swaps the compressed file for the same file with one more sound track. Never touches an original. */
+	public function repaired(int $id, string $tmp, string $codecs): void {
+		$job = $this->jobs->get($id);
+		clearstatcache();
+		$f = in_array($job->getStatus(), ['done', 'replaced'], true) && $job->getSound() === 'browser' ? $this->result($job) : null;
+		$local = $f?->getStorage()->getLocalFile($f->getInternalPath());
+		$size = (int)filesize($tmp);
+		if ($f === null || !is_string($local) || $size <= $job->getSizeAfter()) {
+			throw new \RuntimeException('The compressed file changed');
+		}
+		if (!rename($tmp, $local)) {
+			throw new \RuntimeException('Could not swap the file');
+		}
+		$f->getStorage()->getUpdater()->update($f->getInternalPath());
+		$job->setSizeAfter($size);
+		$job->setSound('added');
+		$job->setCodecs(mb_substr($codecs, 0, 64));
+		$this->jobs->update($job);
 	}
 
 	/** Replaces originals of finished jobs. The original goes to the trash bin, never away for good. */
@@ -389,6 +464,8 @@ class JobService {
 		return ['settings' => $this->settings(), 'worker' => $this->worker(), 'totals' => $this->jobs->totals(),
 			'running' => $this->jobs->byStatus(['running'], 5), 'queued' => $this->jobs->byStatus(['queued'], 15),
 			'problems' => $this->jobs->byStatus(['failed'], 30, true),
+			'sound' => $this->jobs->soundTotals(),
+			'soundList' => $this->jobs->bySound(['silent', 'broken', 'addfail', 'none', 'browser'], 500),
 			'recent' => $this->jobs->byStatus(['done', 'replaced', 'skipped', 'cancelled'], 15, true)];
 	}
 }

@@ -27,6 +27,7 @@ ENCODERS = {
 NAMES = {'qsv': 'Intel Quick Sync', 'nvenc': 'NVIDIA NVENC', 'vaapi': 'VA-API', 'cpu': 'Processor (SVT-AV1, slow)'}
 ENC = None          # chosen by find_encoder()
 STALL = 900
+BROWSER = {'aac', 'mp3', 'opus', 'vorbis', 'flac'}      # sound that web browsers can play
 child = None
 
 
@@ -148,6 +149,75 @@ def real_end(src, dur):
     return max(t) if t else None
 
 
+def loudest(f, dur):
+    """peak of the first sound track in dB at a few places; None when nothing can be decoded"""
+    best = None
+    for part in (0.3, 0.6, 0.45, 0.8, 0.1):
+        p = run([FF, '-hide_banner', '-nostats', '-ss', f'{dur * part:.2f}', '-i', f, '-t', '20', '-map', '0:a:0', '-af', 'volumedetect', '-f', 'null', '-'], 300)
+        m = re.search(r'max_volume: (-?[0-9.]+|-inf) dB', p.stderr)
+        if m: best = max(float(m[1]), -999.0 if best is None else best)
+        if best is not None and best > -60: break
+    return best
+
+
+def diagnose(f, info=None):
+    """(result of the sound check, codecs): is there sound, can it be heard, can a web browser play it?"""
+    info = info or probe(f)
+    codecs = [s.get('codec_name', '?') for s in info['streams'] if s['codec_type'] == 'audio']
+    names = ' '.join(dict.fromkeys(codecs))[:64]
+    if not codecs: return 'none', ''
+    peak = loudest(f, float(info['format'].get('duration') or 0))
+    if peak is None: return 'broken', names
+    if peak < -60: return 'silent', names
+    return ('ok' if BROWSER & set(codecs) else 'browser'), names
+
+
+def local(path):
+    if not path.startswith(CONT + '/'): raise RuntimeError('File is outside the data folder')
+    return HOST + path[len(CONT):]
+
+
+def packets(f):
+    return run([FP, '-v', 'error', '-count_packets', '-select_streams', 'V:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', f], 1800).stdout.strip()
+
+
+def add_browser_sound(job):
+    """Copies everything and adds the first sound track once more as AAC stereo. The picture is not encoded again."""
+    src = local(job['file']); tmp = f'{WORK}/{job["id"]}.sound.mkv'
+    i = probe(src); n = sum(s['codec_type'] == 'audio' for s in i['streams'])
+    if shutil.disk_usage(WORK).free < os.path.getsize(src) * 1.2 + C.get('min_free_gb', 20) * 1e9: raise RuntimeError('Not enough free disk space')
+    p = run([FF, '-y', '-v', 'error', '-i', src, '-map', '0:V:0', '-map', '0:a', '-map', '0:a:0', '-map', '0:s?', '-map', '0:t?', '-map_metadata', '0', '-map_chapters', '0',
+             '-c', 'copy', f'-c:a:{n}', 'aac', f'-ac:a:{n}', '2', f'-b:a:{n}', '160k', f'-disposition:a:{n}', '0', f'-metadata:s:a:{n}', 'title=AAC stereo (browser)',
+             '-max_muxing_queue_size', '4096', '-f', 'matroska', tmp], 3 * 3600)
+    if p.returncode: raise RuntimeError('ffmpeg: ' + clean(p.stderr)[-300:])
+    o = probe(tmp)
+    if len(o['streams']) != len(i['streams']) + 1 or abs(float(o['format']['duration']) - float(i['format']['duration'])) > 2: raise RuntimeError('Tracks or length differ')
+    if packets(src) != packets(tmp): raise RuntimeError('Picture differs')
+    state, names = diagnose(tmp, o)
+    if state != 'ok': raise RuntimeError('No sound for browsers: ' + state)
+    st = os.stat(src); os.utime(tmp, (st.st_atime, st.st_mtime)); own(tmp)
+    r = occ('repaired', id=job['id'], tmp=CONT + '/.av1work/' + os.path.basename(tmp), codecs=names)
+    if not r['ok']: raise RuntimeError(r['error'])
+    log('browser sound added', job['id'], os.path.basename(src))
+
+
+def sound_work():
+    """One step of the sound check while no video is waiting. False when there is nothing to do."""
+    job = occ('check').get('job')
+    if job:
+        try: state, names = diagnose(local(job['file']))
+        except Exception as e: state, names = 'broken', ''; log('sound', job['id'], e)
+        occ('sound', id=job['id'], sound=state, codecs=names)
+        if state not in ('ok', 'browser'): log('sound', state, job['id'], os.path.basename(job['file']))
+        return True
+    job = occ('repair').get('job')
+    if not job: return False
+    try: add_browser_sound(job)
+    except Exception as e:
+        log('sound', job['id'], e); occ('sound', id=job['id'], sound='addfail', codecs='')
+    return True
+
+
 def estimate(src, tmp, dur, vf, q, vindex):
     """Expected saving in percent from six short samples; None when it cannot be measured"""
     n, part = 6, 15
@@ -173,9 +243,7 @@ def estimate(src, tmp, dur, vf, q, vindex):
 
 
 def do(job):
-    src = job['file']
-    if not src.startswith(CONT + '/'): raise RuntimeError('File is outside the data folder')
-    src = HOST + src[len(CONT):]
+    src = local(job['file'])
     i = probe(src); vs = [s for s in i['streams'] if s['codec_type'] == 'video' and not s.get('disposition', {}).get('attached_pic')]
     if not vs: return occ('skip', id=job['id'], message='No video stream')
     v = vs[0]
@@ -227,8 +295,10 @@ def do(job):
         mid, allv = similar(src, tmp, dur, vf, v1 - v0, fps)
         log('picture check', allv)
         if mid < 0.95: raise RuntimeError(f'Picture differs from the original (SSIM {mid:.2f})')
+    sound, codecs = diagnose(tmp, o)
+    if sound in ('silent', 'broken') and diagnose(src, i)[0] != sound: raise RuntimeError(f'The sound of the result is {sound}, the original is fine')
     st = os.stat(src); os.utime(tmp, (st.st_atime, st.st_mtime)); own(tmp)
-    r = occ('complete', id=job['id'], tmp=CONT + '/.av1work/' + os.path.basename(tmp))
+    r = occ('complete', id=job['id'], tmp=CONT + '/.av1work/' + os.path.basename(tmp), sound=sound, codecs=codecs)
     log('done' if r['ok'] else 'refused: ' + r['error'], f'{size / 1e9:.2f} -> {new / 1e9:.2f} GB')
     if not r['ok']: occ('fail', id=job['id'], message=r['error'])
 
@@ -258,7 +328,10 @@ def main():
             r = occ('replace')
             if r.get('replaced'): log('replaced:', r['replaced'])
             job = occ('claim').get('job') if ready else None
-            if not job: time.sleep(30); continue
+            if not job:
+                if not sound_work(): time.sleep(30)
+                for f in os.listdir(WORK): os.unlink(f'{WORK}/{f}')
+                continue
             try: do(job)
             except Exception as e:
                 log('error', job['id'], e); occ('fail', id=job['id'], message=str(e)[:500])

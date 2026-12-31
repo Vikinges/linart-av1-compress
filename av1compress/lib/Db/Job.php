@@ -25,6 +25,8 @@ use OCP\AppFramework\Db\Entity;
  * @method int getSizeAfter() @method void setSizeAfter(int $v)
  * @method int getSourceMtime() @method void setSourceMtime(int $v)
  * @method ?string getMessage() @method void setMessage(?string $v)
+ * @method ?string getSound() @method void setSound(?string $v)  null = not checked yet, see JobService::SOUND
+ * @method ?string getCodecs() @method void setCodecs(?string $v)
  * @method int getUpdated() @method void setUpdated(int $v)
  */
 class Job extends Entity implements \JsonSerializable {
@@ -40,6 +42,8 @@ class Job extends Entity implements \JsonSerializable {
 	protected $sizeAfter;
 	protected $sourceMtime;
 	protected $message;
+	protected $sound;
+	protected $codecs;
 	protected $updated;
 
 	public function __construct() {
@@ -51,6 +55,6 @@ class Job extends Entity implements \JsonSerializable {
 	public function jsonSerialize(): array {
 		return ['id' => $this->getId(), 'user' => $this->getUserId(), 'path' => $this->getPath(), 'out' => $this->getOutPath(),
 			'status' => $this->getStatus(), 'progress' => $this->getProgress(), 'before' => $this->getSizeBefore(),
-			'after' => $this->getSizeAfter(), 'message' => $this->getMessage(), 'updated' => $this->getUpdated()];
+			'after' => $this->getSizeAfter(), 'message' => $this->getMessage(), 'sound' => $this->getSound(), 'codecs' => $this->getCodecs(), 'updated' => $this->getUpdated()];
 	}
 }

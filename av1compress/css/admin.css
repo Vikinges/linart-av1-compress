@@ -16,3 +16,5 @@
 #av1c textarea{width:100%;max-width:480px}
 #av1c h2{margin-bottom:8px}
 #av1c .av1c-badge{display:block;width:fit-content}
+#av1c summary{cursor:pointer;padding:6px 0}
+#av1c details td.num{width:150px;overflow:hidden;text-overflow:ellipsis}

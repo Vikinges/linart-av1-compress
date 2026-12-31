@@ -13,6 +13,8 @@
 	<form id="av1c-form">
 		<p><input type="checkbox" class="checkbox" id="av1c-replace"><label for="av1c-replace"><b><?php p($l->t('Replace the original with the AV1 file')); ?></b></label>
 			<br><em><?php p($l->t('The original moves to the Nextcloud trash bin. This also applies to files that are already compressed. When off, results go to a separate folder ending in _AV1.')); ?></em></p>
+		<p><input type="checkbox" class="checkbox" id="av1c-sound"><label for="av1c-sound"><b><?php p($l->t('Add sound for web browsers')); ?></b></label>
+			<br><em><?php p($l->t('Browsers cannot play AC3, E-AC3 and DTS: the video runs without sound. This adds a second track in AAC stereo, about 70 MB per hour. The original sound stays and remains the first choice on a TV. This also applies to files that are already compressed.')); ?></em></p>
 		<p><input type="checkbox" class="checkbox" id="av1c-paused"><label for="av1c-paused"><?php p($l->t('Pause')); ?></label></p>
 		<p><label for="av1c-quality"><?php p($l->t('Quality')); ?></label>
 			<select id="av1c-quality">
@@ -26,5 +28,6 @@
 		<button type="submit" class="primary"><?php p($l->t('Save')); ?></button> <span id="av1c-saved" hidden><?php p($l->t('Saved')); ?></span>
 	</form>
 	<p id="av1c-totals"></p>
+	<div id="av1c-soundbox"></div>
 	<div id="av1c-lists"></div>
 </div>
