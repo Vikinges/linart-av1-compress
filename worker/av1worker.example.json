@@ -1,0 +1,10 @@
+{
+  "occ": ["docker", "exec", "-u", "33", "nextcloud", "php", "occ"],
+  "data_host": "/srv/nextcloud/data",
+  "data_container": "/var/www/html/data",
+  "ffmpeg_dir": "/usr/lib/jellyfin-ffmpeg",
+  "device": "/dev/dri/renderD128",
+  "encoder": "auto",
+  "allow_cpu": false,
+  "min_free_gb": 20
+}

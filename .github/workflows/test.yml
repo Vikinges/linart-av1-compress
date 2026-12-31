@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 LinArt Labs, Vladimir Linartas <vladimir@linart.club>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libxml2-utils shellcheck
+      - run: npm ci && npm run build && git diff --exit-code av1compress/js
+      - run: find av1compress tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: curl -sSfL https://apps.nextcloud.com/schema/apps/info.xsd -o info.xsd && xmllint --noout --schema info.xsd av1compress/appinfo/info.xml
+      - run: shellcheck worker/*.sh
+      - run: npm test

@@ -1,0 +1,17 @@
+{
+  "name": "av1compress",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build": "esbuild src/files.js src/admin.js --bundle --minify --legal-comments=linked --format=iife --platform=browser --define:process.env.NODE_ENV='\"production\"' --define:global=window --outdir=av1compress/js",
+    "test": "php tests/paths.php && python3 tests/test_worker.py"
+  },
+  "dependencies": {
+    "@nextcloud/files": "^4.2.1",
+    "@nextcloud/l10n": "^4.0.0",
+    "@nextcloud/router": "^3.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

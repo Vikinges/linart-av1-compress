@@ -1,0 +1,18 @@
+/*
+ * SPDX-FileCopyrightText: 2026 LinArt Labs, Vladimir Linartas <vladimir@linart.club>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+#av1c form p{margin:12px 0;max-width:720px}
+#av1c .av1c-badge{display:inline-block;padding:6px 12px;border-radius:var(--border-radius-large);background:var(--color-background-dark)}
+#av1c .av1c-badge.ok{border-inline-start:4px solid var(--color-success)}
+#av1c .av1c-badge.bad{border-inline-start:4px solid var(--color-error)}
+#av1c table{width:100%;max-width:1000px;margin-bottom:20px;table-layout:fixed}
+#av1c td{padding:6px 10px 6px 0;white-space:normal;border-bottom:1px solid var(--color-border);vertical-align:middle;overflow-wrap:anywhere}
+#av1c td.num{white-space:nowrap;width:210px;overflow-wrap:normal}
+#av1c td.num+td.num{width:230px}
+#av1c progress{width:160px}
+#av1c h3{margin:18px 0 6px;font-weight:bold}
+#av1c .msg{color:var(--color-text-maxcontrast)}
+#av1c textarea{width:100%;max-width:480px}
+#av1c h2{margin-bottom:8px}
+#av1c .av1c-badge{display:block;width:fit-content}

@@ -1,0 +1,7 @@
+node_modules/
+__pycache__/
+*.tar.gz
+*.key
+*.csr
+*.crt
+av1worker.json

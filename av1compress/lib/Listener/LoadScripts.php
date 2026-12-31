@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 LinArt Labs, Vladimir Linartas <vladimir@linart.club>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Av1Compress\Listener;
+
+use OCA\Av1Compress\AppInfo\Application;
+use OCP\EventDispatcher\Event;
+use OCP\EventDispatcher\IEventListener;
+use OCP\Util;
+
+/** @template-implements IEventListener<Event> */
+class LoadScripts implements IEventListener {
+	public function handle(Event $event): void {
+		Util::addInitScript(Application::APP_ID, 'files');
+	}
+}

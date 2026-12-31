@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+First public beta.
+
+### Added
+
+- "Compress to AV1" in the Files menu for videos and folders
+- Watched folders, queue with progress, pause, cancel and retry
+- Sample test that skips videos with little or no saving
+- Checks of every result: length, tracks, sync, clean decoding and picture
+- Optional replacement of originals, which move to the trash bin
+- Worker with automatic choice between Intel Quick Sync, NVIDIA NVENC, VA-API and, if allowed, the processor
+- English, German and Russian

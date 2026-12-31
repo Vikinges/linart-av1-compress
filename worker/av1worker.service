@@ -1,0 +1,17 @@
+[Unit]
+Description=LinArt AV1 worker for Nextcloud
+After=network-online.target docker.service pve-guests.service
+StartLimitIntervalSec=0
+[Service]
+ExecStart=/usr/bin/python3 /opt/av1worker/av1worker.py /etc/av1worker.json
+Restart=always
+RestartSec=30
+Nice=15
+MemoryHigh=3G
+MemoryMax=4G
+CPUQuota=1600%
+CPUWeight=20
+IOWeight=20
+OOMScoreAdjust=900
+[Install]
+WantedBy=multi-user.target
