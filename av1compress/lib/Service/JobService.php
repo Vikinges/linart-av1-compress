@@ -19,6 +19,7 @@ use OCP\Files\Node;
 use OCP\IAppConfig;
 use OCP\IUserManager;
 use OCP\IUserSession;
+use OCP\Notification\IManager as INotificationManager;
 
 class JobService {
 	public const MAX_ATTEMPTS = 3;
@@ -34,6 +35,7 @@ class JobService {
 		private IAppConfig $config,
 		private IUserManager $users,
 		private IUserSession $session,
+		private INotificationManager $notifications,
 	) {}
 
 	public function settings(): array {
@@ -46,23 +48,77 @@ class JobService {
 			'minSaving' => $c->getValueInt($a, 'min_saving', 10),
 			'watch' => $c->getValueString($a, 'watch', ''),
 			'browserSound' => $c->getValueBool($a, 'browser_sound', false),
+			'minSizeMb' => $c->getValueInt($a, 'min_size_mb', 50),
+			'waitHours' => $c->getValueInt($a, 'wait_hours', 0),
+			'fromHour' => $c->getValueInt($a, 'from_hour', 0),
+			'toHour' => $c->getValueInt($a, 'to_hour', 0),
+			'timeZone' => $c->getValueString($a, 'time_zone', 'UTC'),
+			'notify' => $c->getValueString($a, 'notify_user', '') !== '',
 		];
 	}
 
-	public function saveSettings(bool $replace, bool $paused, int $quality, int $minSaving, string $watch, bool $browserSound = false): void {
+	/** Changes only the settings that are given */
+	public function saveSettings(array $new, string $uid): void {
 		$a = Application::APP_ID;
-		if ($browserSound && !$this->settings()['browserSound']) {
+		$c = $this->config;
+		$old = $this->settings();
+		if (($new['browserSound'] ?? false) && !$old['browserSound']) {
 			foreach ($this->jobs->bySound(['addfail'], 10000) as $job) { // switching it on again is the retry
 				$job->setSound('browser');
 				$this->jobs->update($job);
 			}
 		}
-		$this->config->setValueBool($a, 'browser_sound', $browserSound);
-		$this->config->setValueBool($a, 'replace', $replace);
-		$this->config->setValueBool($a, 'paused', $paused);
-		$this->config->setValueInt($a, 'quality', max(18, min(40, $quality)));
-		$this->config->setValueInt($a, 'min_saving', max(0, min(90, $minSaving)));
-		$this->config->setValueString($a, 'watch', trim($watch));
+		foreach (['replace' => 'replace', 'paused' => 'paused', 'browserSound' => 'browser_sound'] as $k => $key) {
+			if (isset($new[$k])) {
+				$c->setValueBool($a, $key, (bool)$new[$k]);
+			}
+		}
+		foreach (['quality' => ['quality', 18, 40], 'minSaving' => ['min_saving', 0, 90], 'minSizeMb' => ['min_size_mb', 0, 1000000],
+			'waitHours' => ['wait_hours', 0, 8760], 'fromHour' => ['from_hour', 0, 23], 'toHour' => ['to_hour', 0, 23]] as $k => [$key, $min, $max]) {
+			if (isset($new[$k])) {
+				$c->setValueInt($a, $key, max($min, min($max, (int)$new[$k])));
+			}
+		}
+		if (isset($new['timeZone']) && in_array($new['timeZone'], \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true)) {
+			$c->setValueString($a, 'time_zone', $new['timeZone']);
+		}
+		if (isset($new['notify'])) {
+			$c->setValueString($a, 'notify_user', $new['notify'] ? $uid : '');
+		}
+		if (isset($new['watch'])) {
+			$c->setValueString($a, 'watch', implode("\n", array_map(static fn (array $w) => $w[0] . ':' . $w[1], self::watchList((string)$new['watch']))));
+			$this->requestScan();
+		}
+	}
+
+	/** "user:/path" per line @return list<array{string, string}> without duplicates */
+	public static function watchList(string $text): array {
+		$out = [];
+		foreach (preg_split('/\R/', $text) ?: [] as $line) {
+			if (!str_contains($line, ':')) {
+				continue;
+			}
+			[$uid, $path] = array_map('trim', explode(':', $line, 2));
+			$path = '/' . trim($path, '/');
+			if ($uid !== '') {
+				$out[$uid . ':' . $path] = [$uid, $path];
+			}
+		}
+		return array_values($out);
+	}
+
+	/** The worker looks for new videos the next time it asks for work, at most half a minute later */
+	public function requestScan(): void {
+		$this->config->setValueBool(Application::APP_ID, 'scan_now', true);
+	}
+
+	/** From 22 to 6 goes over midnight; the same hour twice means always */
+	public static function inWindow(int $from, int $to, int $hour): bool {
+		return $from === $to || ($from < $to ? $hour >= $from && $hour < $to : $hour >= $from || $hour < $to);
+	}
+
+	private function mayStart(array $s): bool {
+		return self::inWindow($s['fromHour'], $s['toHour'], (int)(new \DateTime('now', new \DateTimeZone($s['timeZone'])))->format('G'));
 	}
 
 	public function hello(string $gpu, bool $ok): void {
@@ -169,21 +225,53 @@ class JobService {
 		return $this->enqueueNode($uid, $this->home($uid)->get($path), $priority);
 	}
 
-	/** Watched folders, one "user:/path" per line */
+	/** Looks for new videos in the watched folders and forgets failed videos that are gone */
 	public function scanWatched(): int {
 		$n = 0;
-		foreach (preg_split('/\R/', $this->settings()['watch']) ?: [] as $line) {
-			if (!str_contains($line, ':')) {
-				continue;
-			}
-			[$uid, $path] = array_map('trim', explode(':', $line, 2));
+		$s = $this->settings();
+		foreach (self::watchList($s['watch']) as [$uid, $path]) {
 			try {
-				$n += $this->enqueueNode($uid, $this->home($uid)->get($path), 0, 50_000_000, 600, false);
+				$n += $this->enqueueNode($uid, $this->home($uid)->get($path), 0, $s['minSizeMb'] * 1_000_000, max(600, $s['waitHours'] * 3600), false);
 			} catch (\Throwable) {
 				continue; // folder or user is gone
 			}
 		}
+		foreach ($this->jobs->byStatus(['failed'], 1000) as $job) {
+			try {
+				if ($this->source($job, $this->home($job->getUserId())) === null) {
+					$this->jobs->delete($job);
+				}
+			} catch (\Throwable) {
+				continue;
+			}
+		}
 		return $n;
+	}
+
+	/** One message when a batch is through, to the administrator who asked for it */
+	private function notifyFinished(): void {
+		$a = Application::APP_ID;
+		$n = $this->config->getValueInt($a, 'batch_count', 0);
+		$failed = $this->config->getValueInt($a, 'batch_failed', 0);
+		if ($n + $failed === 0) {
+			return;
+		}
+		$saved = $this->config->getValueInt($a, 'batch_saved', 0);
+		foreach (['batch_count', 'batch_failed', 'batch_saved'] as $k) {
+			$this->config->setValueInt($a, $k, 0);
+		}
+		$uid = $this->config->getValueString($a, 'notify_user', '');
+		if ($uid === '') {
+			return;
+		}
+		$m = $this->notifications->createNotification();
+		$m->setApp($a)->setUser($uid)->setDateTime(new \DateTime())->setObject('queue', (string)time())
+			->setSubject('finished', ['count' => $n, 'failed' => $failed, 'saved' => $saved]);
+		$this->notifications->notify($m);
+	}
+
+	private function batch(string $key, int $by): void {
+		$this->config->setValueInt(Application::APP_ID, $key, $this->config->getValueInt(Application::APP_ID, $key, 0) + $by);
 	}
 
 	private function touch(Job $job): void {
@@ -220,7 +308,19 @@ class JobService {
 		if ($s['paused']) {
 			return null;
 		}
-		foreach ($this->jobs->byStatus(['queued'], 500) as $job) {
+		if ($this->config->getValueBool(Application::APP_ID, 'scan_now', false)) {
+			$this->config->setValueBool(Application::APP_ID, 'scan_now', false);
+			$this->scanWatched();
+		}
+		$may = $this->mayStart($s);
+		$queued = $this->jobs->byStatus(['queued'], 500);
+		if ($queued === []) {
+			$this->notifyFinished();
+		}
+		foreach ($queued as $job) {
+			if (!$may && $job->getPriority() < 100) {
+				return null; // "Do first" also works outside the hours
+			}
 			try {
 				$home = $this->home($job->getUserId());
 				$f = $this->source($job, $home);
@@ -237,6 +337,7 @@ class JobService {
 				if ($home->nodeExists($out)) {
 					$job->setSizeAfter((int)$home->get($out)->getSize());
 					$job->setProgress(100);
+					$job->setFinished(time());
 					$this->finish($job, 'done');
 					continue;
 				}
@@ -247,6 +348,7 @@ class JobService {
 				}
 				$job->setAttempts($job->getAttempts() + 1);
 				$job->setProgress(0);
+				$job->setStarted(time());
 				$this->finish($job, 'running');
 				return ['id' => $job->getId(), 'file' => $local, 'quality' => $s['quality'], 'minSaving' => $s['minSaving']];
 			} catch (\Throwable $e) {
@@ -281,6 +383,9 @@ class JobService {
 		}
 		$again = !$final && $job->getAttempts() < self::MAX_ATTEMPTS;
 		$this->finish($job, $again ? 'queued' : 'failed', $message);
+		if (!$again) {
+			$this->batch('batch_failed', 1);
+		}
 	}
 
 	public function skip(int $id, string $message): void {
@@ -332,7 +437,11 @@ class JobService {
 		$job->setProgress(100);
 		$job->setSound(in_array($sound, self::SOUND, true) ? $sound : null);
 		$job->setCodecs(mb_substr($codecs, 0, 64));
+		$job->setFinished(time());
+		$job->setSeconds($job->getStarted() > 0 ? max(1, time() - $job->getStarted()) : 0);
 		$this->finish($job, 'done');
+		$this->batch('batch_count', 1);
+		$this->batch('batch_saved', $job->getSizeBefore() - $size);
 	}
 
 	/** The compressed file of a finished job, only while it is still exactly what the worker made */
@@ -460,8 +569,31 @@ class JobService {
 		}
 	}
 
+	private function folders(array $s): array {
+		return array_map(fn (array $w) => ['user' => $w[0], 'path' => $w[1], 'totals' => $this->jobs->folderTotals($w[0], $w[1])], self::watchList($s['watch']));
+	}
+
+	/** Savings per day in the time zone of the settings, oldest first, days without videos included */
+	public function stats(int $days = 30): array {
+		$zone = new \DateTimeZone($this->settings()['timeZone']);
+		$first = (new \DateTime('today', $zone))->modify('-' . ($days - 1) . ' days');
+		$list = [];
+		for ($d = clone $first, $i = 0; $i < $days; $i++, $d->modify('+1 day')) {
+			$list[$d->format('Y-m-d')] = ['day' => $d->format('Y-m-d'), 'count' => 0, 'saved' => 0];
+		}
+		foreach ($this->jobs->finishedSince($first->getTimestamp()) as $x) {
+			$k = (new \DateTime('@' . $x['finished']))->setTimezone($zone)->format('Y-m-d');
+			if (isset($list[$k])) {
+				$list[$k]['count']++;
+				$list[$k]['saved'] += $x['before'] - $x['after'];
+			}
+		}
+		return ['days' => array_values($list), 'speed' => $this->jobs->speed(), 'best' => $this->jobs->best(5)];
+	}
+
 	public function state(): array {
-		return ['settings' => $this->settings(), 'worker' => $this->worker(), 'totals' => $this->jobs->totals(),
+		$s = $this->settings();
+		return ['settings' => $s, 'mayStart' => $this->mayStart($s), 'folders' => $this->folders($s), 'worker' => $this->worker(), 'totals' => $this->jobs->totals(),
 			'running' => $this->jobs->byStatus(['running'], 5), 'queued' => $this->jobs->byStatus(['queued'], 15),
 			'problems' => $this->jobs->byStatus(['failed'], 30, true),
 			'sound' => $this->jobs->soundTotals(),

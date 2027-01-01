@@ -8,14 +8,16 @@
 
 **An app for Nextcloud that makes room on your server: videos are compressed to AV1 on your own graphics card. Nothing leaves your server.**
 
-![Settings page with example videos](docs/settings.png)
+![Overview with example videos](docs/overview.png)
 
 > **Beta.** Tested with an Intel Arc Pro B70 on Nextcloud 35. NVIDIA and AMD are supported but not tested yet. Please [tell us](https://github.com/Vikinges/linart-av1-compress/issues) how it works for you, and keep a backup.
 
 ## What it does
 
 - **"Compress to AV1"** in the menu of videos and folders
-- **Watched folders**: new videos are compressed by themselves
+- **Watched folders**: pick folders in the app, new videos are compressed by themselves
+- **Automation**: only at certain hours, after a waiting time, above a size, with a notification when everything is done
+- **Statistics**: space saved in total, per day and per folder, and the time left
 - **Sample test first**: six short samples predict the saving. Videos that would hardly get smaller are skipped after seconds, not hours
 - **Checks every result**: length, audio and subtitle tracks, sound sync, clean decoding, and the picture at three places
 - **Sound check**: finds files without sound, with a silent or damaged track, or with sound that web browsers cannot play (AC3, E-AC3, DTS). If you like, a second track in AAC stereo is added; the original sound stays
@@ -53,7 +55,9 @@ Not supported: server-side encryption, external storage, Nextcloud AIO without a
    ```
 
    The script finds Nextcloud in Docker or in the usual folders. For other setups copy `av1worker.example.json` to `/etc/av1worker.json`, adapt it and run the script again.
-3. Open **Administration settings > AV1 Compress**. It should say *Graphics card ready*.
+3. Open **Administration settings > AV1 Compress**. It should say *Graphics card ready*. Choose a folder there and you are done.
+
+![Folders and automation](docs/folders.png)
 
 ### Settings of the worker
 
@@ -103,4 +107,4 @@ Parts of this app were written with an AI assistant (Claude) and tested on a rea
 
 ## License
 
-[AGPL-3.0-or-later](av1compress/LICENSE). Made in Bavaria by [LinArt Labs](https://linart.club). The LinArt logo is not covered by this licence. Nextcloud is a trademark of Nextcloud GmbH, this app is not an official Nextcloud product.
+[AGPL-3.0-or-later](av1compress/LICENSE). Made in Bavaria by [LinArt Labs](https://linart.club). The LinArt name and logo are trademarks of LinArt Labs. The licence covers the code and the files, not the use of the name and logo for other products. Nextcloud is a trademark of Nextcloud GmbH, this app is not an official Nextcloud product.

@@ -74,10 +74,60 @@ class JobMapper extends QBMapper {
 		return $out;
 	}
 
+	/** @return array<string, array{count: int, before: int, after: int}> by status, for one folder of one user */
+	public function folderTotals(string $uid, string $path): array {
+		return $this->sums($uid, $path);
+	}
+
 	public function totals(): array {
+		return $this->sums();
+	}
+
+	/** Savings since a time stamp, one row per video @return array<int, array{finished: int, before: int, after: int}> */
+	public function finishedSince(int $since): array {
+		$q = $this->db->getQueryBuilder();
+		$q->select('finished', 'size_before', 'size_after')->from($this->getTableName())
+			->where($q->expr()->in('status', $q->createNamedParameter(['done', 'replaced'], IQueryBuilder::PARAM_STR_ARRAY)))
+			->andWhere($q->expr()->gte('finished', $q->createNamedParameter($since, IQueryBuilder::PARAM_INT)));
+		$r = $q->executeQuery();
+		$out = array_map(static fn (array $x) => ['finished' => (int)$x['finished'], 'before' => (int)$x['size_before'], 'after' => (int)$x['size_after']], $r->fetchAll());
+		$r->closeCursor();
+		return $out;
+	}
+
+	/** Bytes encoded per second over the last videos, null when not known yet */
+	public function speed(): ?float {
+		$q = $this->db->getQueryBuilder();
+		$q->select('size_before', 'seconds')->from($this->getTableName())
+			->where($q->expr()->gt('seconds', $q->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
+			->orderBy('finished', 'DESC')->setMaxResults(30);
+		$r = $q->executeQuery();
+		$b = $s = 0;
+		foreach ($r->fetchAll() as $x) {
+			$b += (int)$x['size_before'];
+			$s += (int)$x['seconds'];
+		}
+		$r->closeCursor();
+		return $s > 0 ? $b / $s : null;
+	}
+
+	/** @return Job[] the videos that saved the most */
+	public function best(int $limit): array {
+		$q = $this->db->getQueryBuilder();
+		$q->select('*')->from($this->getTableName())
+			->where($q->expr()->in('status', $q->createNamedParameter(['done', 'replaced'], IQueryBuilder::PARAM_STR_ARRAY)))
+			->orderBy($q->createFunction('(size_before - size_after)'), 'DESC')->setMaxResults($limit);
+		return $this->findEntities($q);
+	}
+
+	private function sums(?string $uid = null, string $path = ''): array {
 		$q = $this->db->getQueryBuilder();
 		$q->select('status')->selectAlias($q->func()->count('*'), 'n')->selectAlias($q->func()->sum('size_before'), 'b')
 			->selectAlias($q->func()->sum('size_after'), 'a')->from($this->getTableName())->groupBy('status');
+		if ($uid !== null) {
+			$q->where($q->expr()->eq('user_id', $q->createNamedParameter($uid)))
+				->andWhere($q->expr()->like('path', $q->createNamedParameter($this->db->escapeLikeParameter(rtrim($path, '/')) . '/%')));
+		}
 		$r = $q->executeQuery();
 		$out = [];
 		foreach ($r->fetchAll() as $row) {

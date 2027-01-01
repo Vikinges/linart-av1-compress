@@ -27,6 +27,9 @@ use OCP\AppFramework\Db\Entity;
  * @method ?string getMessage() @method void setMessage(?string $v)
  * @method ?string getSound() @method void setSound(?string $v)  null = not checked yet, see JobService::SOUND
  * @method ?string getCodecs() @method void setCodecs(?string $v)
+ * @method int getStarted() @method void setStarted(int $v)
+ * @method int getFinished() @method void setFinished(int $v)
+ * @method int getSeconds() @method void setSeconds(int $v)
  * @method int getUpdated() @method void setUpdated(int $v)
  */
 class Job extends Entity implements \JsonSerializable {
@@ -44,10 +47,13 @@ class Job extends Entity implements \JsonSerializable {
 	protected $message;
 	protected $sound;
 	protected $codecs;
+	protected $started;
+	protected $finished;
+	protected $seconds;
 	protected $updated;
 
 	public function __construct() {
-		foreach (['fileId', 'progress', 'priority', 'attempts', 'sizeBefore', 'sizeAfter', 'sourceMtime', 'updated'] as $f) {
+		foreach (['fileId', 'progress', 'priority', 'attempts', 'sizeBefore', 'sizeAfter', 'sourceMtime', 'started', 'finished', 'seconds', 'updated'] as $f) {
 			$this->addType($f, 'integer');
 		}
 	}

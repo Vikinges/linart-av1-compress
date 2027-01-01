@@ -24,3 +24,17 @@ foreach ($cases as [$in, $want]) {
 	}
 }
 echo count($cases), " paths ok\n";
+
+$hours = [[0, 0, 13, true], [22, 6, 23, true], [22, 6, 5, true], [22, 6, 6, false], [22, 6, 12, false], [8, 17, 8, true], [8, 17, 17, false]];
+foreach ($hours as [$from, $to, $hour, $want]) {
+	if (JobService::inWindow($from, $to, $hour) !== $want) {
+		fwrite(STDERR, "Hours $from-$to at $hour: expected " . var_export($want, true) . "\n");
+		exit(1);
+	}
+}
+$list = JobService::watchList("anna:/Videos/\nno colon\n ben : Films \nanna:/Videos");
+if ($list !== [['anna', '/Videos'], ['ben', '/Films']]) {
+	fwrite(STDERR, 'Watch list: ' . json_encode($list) . "\n");
+	exit(1);
+}
+echo count($hours), " hours and the watch list ok\n";
