@@ -8,7 +8,7 @@
 
 **An app for Nextcloud that makes room on your server: videos are compressed to AV1 on your own graphics card. Nothing leaves your server.**
 
-![Overview with example videos](docs/overview.png)
+![Overview with the space saved on a real server](docs/overview.png)
 
 > **Beta.** Tested with an Intel Arc Pro B70 on Nextcloud 35. NVIDIA and AMD are supported but not tested yet. Please [tell us](https://github.com/Vikinges/linart-av1-compress/issues) how it works for you, and keep a backup.
 
